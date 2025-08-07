@@ -370,6 +370,8 @@ pub enum TransactionError {
         /// The unrecognized HTTP request method.
         method: Method,
     },
+    /// A generic, custom error that could be used for example to convey a business logic error
+    Custom(String),
 }
 /// Implement a helper to provide a text description of all possible types of errors.
 impl TransactionError {
@@ -384,6 +386,7 @@ impl TransactionError {
             TransactionError::MetricsFailed { .. } => "failed to send metrics to parent thread",
             TransactionError::LoggerFailed { .. } => "failed to send log message to logger thread",
             TransactionError::InvalidMethod { .. } => "unrecognized HTTP request method",
+            TransactionError::Custom(..) => "custom error"
         }
     }
 }
@@ -406,6 +409,9 @@ impl fmt::Display for TransactionError {
                 write!(f, "TransactionError: {} ({})", self.describe(), source)
             }
             TransactionError::LoggerFailed { ref source } => {
+                write!(f, "TransactionError: {} ({})", self.describe(), source)
+            }
+            TransactionError::Custom(ref source) => {
                 write!(f, "TransactionError: {} ({})", self.describe(), source)
             }
             _ => write!(f, "TransactionError: {}", self.describe()),
@@ -470,6 +476,30 @@ impl From<flume::SendError<GooseMetric>> for TransactionError {
 impl From<flume::SendError<Option<GooseLog>>> for TransactionError {
     fn from(source: flume::SendError<Option<GooseLog>>) -> TransactionError {
         TransactionError::LoggerFailed { source }
+    }
+}
+
+impl From<String> for TransactionError {
+    fn from(err: String) -> TransactionError {
+        TransactionError::Custom(err)
+    }
+}
+
+impl From<&str> for TransactionError {
+    fn from(err: &str) -> TransactionError {
+        TransactionError::Custom(err.to_string())
+    }
+}
+
+impl From<String> for Box<TransactionError> {
+    fn from(err: String) -> Self {
+        Box::new(TransactionError::Custom(err))
+    }
+}
+
+impl From<&str> for Box<TransactionError> {
+    fn from(err: &str) -> Self {
+        Box::new(TransactionError::Custom(err.to_string()))
     }
 }
 
@@ -3455,5 +3485,12 @@ mod tests {
 
         let session = user.get_session_data_unchecked::<CustomSessionData>();
         assert_eq!(session.data, "bar".to_string());
+    }
+
+    #[test]
+    fn custom_transaction_error() {
+        let error = TransactionError::Custom("test error".to_string());
+        assert_eq!(error.describe(), "custom error");
+        assert_eq!(format!("{}", error), "TransactionError: custom error (test error)");
     }
 }
